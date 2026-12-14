@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Сводка A → B</title>
-<meta name="description" content="Плеер для сводки двух треков с YouTube: выбираете фрагмент в каждом треке и слушаете плавный переход между ними.">
+<meta name="description" content="Плеер для сводки двух треков с YouTube: выбираете фрагменты, отстукиваете темп, и переход идёт в такт.">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap">
 <style>
@@ -49,39 +49,58 @@ h1{margin:0;font-size:30px;line-height:1.1;font-weight:700}
 .frag{color:var(--c2);font-weight:600}
 .marks{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
 .marks button{height:44px;border-radius:12px;border:1px solid var(--line);font-size:14px}
+.tempo{display:flex;align-items:center;gap:8px}
+.dot{width:12px;height:12px;border-radius:50%;background:var(--rail);flex:none}
+.dot.on{background:var(--c)}
+.bpm{flex:1;font-size:14px;font-variant-numeric:tabular-nums}
+.tap{height:44px;padding:0 16px;border-radius:12px;background:var(--c);color:var(--bg);font-weight:700;font-size:14px}
+.sm{height:44px;width:44px;border-radius:12px;background:var(--chip);font-size:14px}
 .err{margin:0;font-size:13px;color:#FFB4B4}
 .err[hidden]{display:none}
 .bar{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap}
 .bar>span{font-size:14px;color:var(--mute)}
-.chips{display:flex;gap:6px}
-.chips button{height:40px;padding:0 14px;border-radius:20px;background:var(--chip);font-size:14px}
+.chips{display:flex;gap:6px;flex-wrap:wrap}
+.chips button{height:40px;padding:0 12px;border-radius:20px;background:var(--chip);font-size:14px}
 .chips button[aria-pressed=true]{background:var(--ink);color:var(--bg);font-weight:600}
+.nudge{display:flex;align-items:center;gap:6px}
+.nudge output{min-width:64px;text-align:center;font-size:14px;font-variant-numeric:tabular-nums}
 .go{display:grid;grid-template-columns:2fr 1fr;gap:8px}
 .go button{height:56px;border-radius:16px;font-size:17px;font-weight:700}
 #mix{background:var(--ink);color:var(--bg)}
 #join{background:var(--chip);font-size:15px;font-weight:600}
 .status{background:var(--card);border-radius:16px;padding:12px 14px;display:flex;flex-direction:column;gap:8px}
-#msg{margin:0;font-size:14px}
+.status p{margin:0;font-size:14px}
+#match{color:var(--mute)}
 .lv{display:grid;grid-template-columns:20px 1fr;gap:6px 8px;align-items:center;font-size:12px;color:var(--mute)}
 .lv i{display:block;height:6px;border-radius:3px;background:var(--rail);overflow:hidden}
-.lv b{display:block;height:100%;width:0;transition:width .1s linear}
-.note{margin:0;font-size:13px;color:var(--mute)}
-@media (prefers-reduced-motion:reduce){.lv b{transition:none}}
+.lv b{display:block;height:100%;width:0}
+.help{background:var(--card);border-radius:16px;padding:12px 14px;font-size:14px;color:var(--mute)}
+.help summary{color:var(--ink);font-weight:600;cursor:pointer}
+.help ol{margin:8px 0 0;padding-left:20px}
 </style>
 </head>
 <body>
 <main>
   <div>
     <h1>Сводка A → B</h1>
-    <p class="lead">Вставьте ссылки на два трека с YouTube или YouTube Music, выберите фрагменты и сведите их плавным переходом.</p>
+    <p class="lead">Вставьте два трека с YouTube или YouTube Music, отстучите темп, выберите фрагменты — и переход пойдёт в такт.</p>
   </div>
   <div class="decks" id="decks"></div>
   <div class="bar">
     <span>Переход</span>
     <div class="chips" id="chips">
-      <button type="button" data-t="4" aria-pressed="false">4 с</button>
-      <button type="button" data-t="8" aria-pressed="true">8 с</button>
-      <button type="button" data-t="12" aria-pressed="false">12 с</button>
+      <button type="button" data-b="2" aria-pressed="false">2 такта</button>
+      <button type="button" data-b="4" aria-pressed="false">4 такта</button>
+      <button type="button" data-b="8" aria-pressed="true">8 тактов</button>
+      <button type="button" data-b="16" aria-pressed="false">16</button>
+    </div>
+  </div>
+  <div class="bar">
+    <span>Сдвиг B, если удары расходятся</span>
+    <div class="nudge">
+      <button type="button" class="sm" id="nm" aria-label="Сдвинуть B на 20 мс раньше">−</button>
+      <output id="nv">0 мс</output>
+      <button type="button" class="sm" id="np" aria-label="Сдвинуть B на 20 мс позже">+</button>
     </div>
   </div>
   <div class="go">
@@ -90,9 +109,20 @@ h1{margin:0;font-size:30px;line-height:1.1;font-weight:700}
   </div>
   <div class="status">
     <p id="msg">Добавьте оба трека кнопкой +.</p>
+    <p id="match">Темп ещё не задан.</p>
     <div class="lv"><span>A</span><i><b id="lva" style="background:#FF8A3D"></b></i><span>B</span><i><b id="lvb" style="background:#4DA3FF"></b></i></div>
   </div>
-  <p class="note">«Только стык» начинает трек A за 8 секунд до перехода, чтобы быстро послушать, как звучит сводка. Встроенный плеер YouTube иногда показывает рекламу, и некоторые официальные клипы запрещено встраивать: тогда попробуйте другую загрузку того же трека.</p>
+  <details class="help" open>
+    <summary>Как сделать сводку гармоничной</summary>
+    <ol>
+      <li>Включите трек ▶ и жмите «Тап в такт» на каждый удар бочки, 8–16 раз подряд. Точка рядом начнёт мигать в такт: если мигает мимо, отстучите заново.</li>
+      <li>Если темп вышел вдвое больше или меньше реального, поправьте кнопками ½ и ×2.</li>
+      <li>Начало фрагмента ставьте на сильную долю — «раз» в такте, лучше в начале музыкальной фразы. Плеер сам притянет края к ударам.</li>
+      <li>Лучше всего сплетаются треки с близким темпом. Если разница больше 4%, берите короткий переход: 2–4 такта.</li>
+      <li>Если на слух удары чуть расходятся, подвиньте B кнопками «−» и «+» и нажмите «Только стык» ещё раз.</li>
+    </ol>
+    <p style="margin:8px 0 0">Встроенный плеер YouTube иногда показывает рекламу, а некоторые официальные клипы запрещено встраивать: тогда возьмите другую загрузку того же трека.</p>
+  </details>
 </main>
 <script>
 {
@@ -101,7 +131,7 @@ const ICON_STOP='<svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="tr
 const ICON_ADD='<svg width="18" height="18" viewBox="0 0 18 18" aria-hidden="true"><path d="M9 3.5v11M3.5 9h11" stroke="#0E0F13" stroke-width="2.2" stroke-linecap="round" fill="none"/></svg>';
 const DECKS=[{k:'a',L:'A',c:'#FF8A3D',c2:'#FFB07A'},{k:'b',L:'B',c:'#4DA3FF',c2:'#8EC3FF'}];
 const S={};
-let api=false,T=8,mode=null;
+let api=false,BARS=8,NUDGE=0,mode=null;
 
 document.getElementById('decks').innerHTML=DECKS.map(d=>`
 <section class="deck" id="deck-${d.k}" style="--c:${d.c};--c2:${d.c2}">
@@ -118,54 +148,75 @@ document.getElementById('decks').innerHTML=DECKS.map(d=>`
   <div class="video"><div id="yt-${d.k}"></div></div>
   <div class="range">
     <div class="rail"></div><div class="sel"></div><div class="head"></div>
-    <input type="range" class="rs" min="0" max="1" step="0.5" value="0" aria-label="Начало фрагмента ${d.L}" disabled>
-    <input type="range" class="re" min="0" max="1" step="0.5" value="1" aria-label="Конец фрагмента ${d.L}" disabled>
+    <input type="range" class="rs" min="0" max="1" step="0.01" value="0" aria-label="Начало фрагмента ${d.L}" disabled>
+    <input type="range" class="re" min="0" max="1" step="0.01" value="1" aria-label="Конец фрагмента ${d.L}" disabled>
   </div>
   <div class="times"><span>0:00</span><span class="frag">—</span><span class="dur">0:00</span></div>
   <div class="marks">
     <button type="button" class="ms" disabled>Начало здесь</button>
     <button type="button" class="me" disabled>Конец здесь</button>
   </div>
+  <div class="tempo">
+    <span class="dot" aria-hidden="true"></span>
+    <span class="bpm">Темп не задан</span>
+    <button type="button" class="tap" disabled>Тап в такт</button>
+    <button type="button" class="sm half" aria-label="Темп ${d.L} вдвое меньше" disabled>½</button>
+    <button type="button" class="sm dbl" aria-label="Темп ${d.L} вдвое больше" disabled>×2</button>
+  </div>
   <p class="err" hidden></p>
 </section>`).join('');
 
 const fmt=s=>{s=Math.max(0,Math.round(s));return Math.floor(s/60)+':'+String(s%60).padStart(2,'0')};
+const plural=(n,a,b,c)=>{const m=n%10,h=n%100;return n+' '+(m===1&&h!==11?a:m>=2&&m<=4&&(h<12||h>14)?b:c)};
 const parseId=u=>{u=u.trim();if(/^[\w-]{11}$/.test(u))return u;const m=u.match(/(?:[?&]v=|youtu\.be\/|\/shorts\/|\/embed\/|\/live\/)([\w-]{11})/);return m?m[1]:null};
-const msg=t=>{document.getElementById('msg').textContent=t};
+const $=id=>document.getElementById(id);
+const msg=t=>{$('msg').textContent=t};
 
 for(const d of DECKS){
-  const el=document.getElementById('deck-'+d.k);
+  const el=$('deck-'+d.k);
   const q=s=>el.querySelector(s);
-  const st=S[d.k]={d,el,q,p:null,ready:false,id:null,dur:0,start:0,end:0,title:''};
+  const st=S[d.k]={d,el,q,p:null,ready:false,id:null,dur:0,start:0,end:0,title:'',state:-1,lastV:-1,lastAt:0,taps:[],per:0,t0:0};
   const form=q('.url'),add=q('.add');
   add.onclick=()=>{form.hidden=!form.hidden;add.setAttribute('aria-expanded',String(!form.hidden));if(!form.hidden)q('.url input').focus()};
   form.onsubmit=e=>{e.preventDefault();const id=parseId(q('.url input').value);
-    if(!id){err(st,'Не похоже на ссылку YouTube. Скопируйте ссылку из «Поделиться».');return}
+    if(!id){err(st,'Не похоже на ссылку YouTube. Скопируйте ссылку через «Поделиться».');return}
     form.hidden=true;add.setAttribute('aria-expanded','false');load(st,id)};
   q('.play').onclick=()=>{if(mode&&mode.type==='preview'&&mode.k===d.k){stop();return}stop();preview(st)};
-  q('.rs').oninput=()=>{st.start=Math.min(+q('.rs').value,st.end-1);q('.rs').value=st.start;draw(st)};
-  q('.re').oninput=()=>{st.end=Math.max(+q('.re').value,st.start+1);q('.re').value=st.end;draw(st)};
-  q('.ms').onclick=()=>{const t=now(st);st.start=Math.max(0,Math.min(t,st.end-1));draw(st)};
-  q('.me').onclick=()=>{const t=now(st);st.end=Math.min(st.dur,Math.max(t,st.start+1));draw(st)};
+  q('.rs').oninput=()=>{st.start=Math.min(+q('.rs').value,st.end-1);draw(st)};
+  q('.re').oninput=()=>{st.end=Math.max(+q('.re').value,st.start+1);draw(st)};
+  q('.rs').onchange=q('.re').onchange=()=>snap(st);
+  q('.ms').onclick=()=>{st.start=Math.max(0,Math.min(clock(st),st.end-1));snap(st)};
+  q('.me').onclick=()=>{st.end=Math.min(st.dur,Math.max(clock(st),st.start+1));snap(st)};
+  q('.tap').onclick=()=>tap(st);
+  q('.half').onclick=()=>{if(st.per){st.per*=2;tempoText(st);snap(st)}};
+  q('.dbl').onclick=()=>{if(st.per){st.per/=2;tempoText(st);snap(st)}};
 }
 
 function err(st,t){const e=st.q('.err');e.textContent=t||'';e.hidden=!t}
-function now(st){try{return st.p&&st.ready?st.p.getCurrentTime()||0:0}catch(e){return 0}}
+// YouTube сообщает время с задержкой и редко, поэтому досчитываем его по часам между обновлениями
+function clock(st){
+  if(!st.p||!st.ready)return 0;
+  let v=0;try{v=st.p.getCurrentTime()||0}catch(e){return 0}
+  const n=performance.now();
+  if(v!==st.lastV){st.lastV=v;st.lastAt=n}
+  return st.state===1?v+Math.min(1,(n-st.lastAt)/1000):v;
+}
 function setTitle(st,t,s){st.q('.title').textContent=t;st.q('.sub').textContent=s}
 
 function load(st,id){
-  stop();err(st,'');st.id=id;st.dur=0;st.title='';st.ready=false;
-  setTitle(st,'Загружаю…','');
+  stop();err(st,'');Object.assign(st,{id,dur:0,title:'',ready:false,taps:[],per:0,t0:0});
+  tempoText(st);setTitle(st,'Загружаю…','');
   st.q('.video').classList.add('on');
   if(!api){loadApi();return}
   create(st);
 }
 function create(st){
   if(st.p){try{st.p.cueVideoById(st.id);st.ready=true}catch(e){}return}
-  const pv={playsinline:1,rel:0,controls:1,disablekb:0};
+  const pv={playsinline:1,rel:0,controls:1};
   if(/^https?:/.test(location.protocol))pv.origin=location.origin;
   st.p=new YT.Player('yt-'+st.d.k,{videoId:st.id,playerVars:pv,events:{
     onReady:()=>{st.ready=true},
+    onStateChange:e=>{st.state=e.data;if(e.data===1){try{st.lastV=st.p.getCurrentTime();st.lastAt=performance.now()}catch(x){}}},
     onError:e=>{const c=e.data;err(st,c===101||c===150?'Владелец запретил воспроизводить это видео вне YouTube. Найдите другую загрузку трека (например, канал «Topic» или видео с текстом).':c===100?'Видео не найдено или удалено.':c===153?'YouTube не играет в файле, открытом прямо с диска. Откройте плеер по ссылке с GitHub Pages.':'YouTube не смог воспроизвести это видео (код '+c+').');setTitle(st,'Трек '+st.d.L+' недоступен','')}
   }});
 }
@@ -178,89 +229,150 @@ function loadApi(){
   document.head.appendChild(s);
 }
 
+// ---------- темп ----------
+function tap(st){
+  if(st.state!==1){msg('Сначала включите трек '+st.d.L+' кнопкой ▶, потом стучите в такт.');return}
+  const t=clock(st),T=st.taps;
+  if(T.length&&(t-T[T.length-1]>2.5||t<=T[T.length-1]))T.length=0;
+  T.push(t);if(T.length>24)T.shift();
+  if(T.length<4){st.q('.bpm').textContent='Стучите дальше… '+T.length;return}
+  const d=T.slice(1).map((x,i)=>x-T[i]).sort((a,b)=>a-b),m=d[d.length>>1];
+  const k=T.map(x=>Math.round((x-T[0])/m)),n=T.length;
+  const km=k.reduce((a,b)=>a+b)/n,ym=T.reduce((a,b)=>a+b)/n;
+  let sxy=0,sxx=0;for(let i=0;i<n;i++){sxy+=(k[i]-km)*(T[i]-ym);sxx+=(k[i]-km)**2}
+  const per=sxy/sxx;if(!(per>0.2&&per<2))return;
+  st.per=per;st.t0=ym-per*km;
+  tempoText(st,n);
+  if(n>=8)snap(st);
+}
+function tempoText(st,n){
+  st.q('.bpm').textContent=st.per?(60/st.per).toFixed(1)+' BPM'+(n&&n<8?' · ещё '+(8-n):''):'Темп не задан';
+  matchText();
+}
+function beat(st,t){return st.t0+Math.round((t-st.t0)/st.per)*st.per}
+function snap(st){
+  if(st.per&&st.dur){
+    st.start=beat(st,st.start);if(st.start<0)st.start+=st.per;
+    if(st===S.a){const bar=4*st.per;let n=Math.max(1,Math.round((st.end-st.start)/bar));while(n>1&&st.start+n*bar>st.dur)n--;st.end=Math.min(st.dur,st.start+n*bar)}
+    else{st.end=Math.min(st.dur,Math.max(st.start+st.per,beat(st,st.end)))}
+  }
+  draw(st);
+}
+function ratio(){
+  const A=S.a,B=S.b;if(!A.per||!B.per)return 0;
+  let r=A.per/B.per;while(r>1.45)r/=2;while(r<0.7)r*=2;return r;
+}
+function matchText(){
+  const A=S.a,B=S.b,el=$('match');
+  if(!A.per||!B.per){el.textContent=A.per||B.per?'Отстучите темп второго трека.':'Темп ещё не задан: отстучите его у обоих треков, чтобы переход шёл в такт.';return}
+  const diff=Math.abs(1-ratio())*100,a=(60/A.per).toFixed(1),b=(60/B.per).toFixed(1);
+  el.textContent='Темп A '+a+' · B '+b+' — разница '+diff.toFixed(1)+'%. '+(diff<2?'Отлично, сплетутся.':diff<4?'Нормально, лучше переход 4–8 тактов.':'Удары будут разъезжаться: берите 2 такта или другой трек.');
+}
+
 function draw(st){
   const q=st.q,D=st.dur||1,on=st.dur>0;
   for(const s of ['.rs','.re']){q(s).max=D;q(s).disabled=!on}
   q('.rs').value=st.start;q('.re').value=st.end;
   q('.sel').style.left=(st.start/D*100)+'%';q('.sel').style.width=((st.end-st.start)/D*100)+'%';
   q('.dur').textContent=fmt(st.dur);
-  q('.frag').textContent=on?fmt(st.start)+' – '+fmt(st.end)+' · '+Math.round(st.end-st.start)+' с':'—';
-  for(const s of ['.ms','.me','.play'])q(s).disabled=!on;
+  const len=st.end-st.start,bars=st.per?Math.round(len/(4*st.per)):0;
+  q('.frag').textContent=on?fmt(st.start)+' – '+fmt(st.end)+' · '+(bars?plural(bars,'такт','такта','тактов'):Math.round(len)+' с'):'—';
+  for(const s of ['.ms','.me','.play','.tap','.half','.dbl'])q(s).disabled=!on;
 }
 
 function preview(st){
   if(!st.dur)return;
   const p=st.p;p.setVolume(100);p.unMute();p.seekTo(st.start,true);p.playVideo();
-  mode={type:'preview',k:st.d.k};setPlay(st,true);msg('Слушаю фрагмент '+st.d.L+'.');
+  mode={type:'preview',k:st.d.k};setPlay(st,true);msg('Играет фрагмент '+st.d.L+'. Можно стучать в такт.');
 }
 function setPlay(st,on){const b=st.q('.play');b.innerHTML=on?ICON_STOP:ICON_PLAY;b.setAttribute('aria-label',(on?'Остановить':'Прослушать')+' фрагмент '+st.d.L)}
 
 function stop(){
   for(const k in S){const st=S[k];setPlay(st,false);if(st.p&&st.ready){try{st.p.pauseVideo();st.p.setVolume(100);st.p.unMute()}catch(e){}}}
   if(mode&&mode.prime)clearTimeout(mode.prime);
-  mode=null;mixBtn(false);lv(0,0);
+  mode=null;$('mix').textContent='Свести A → B';lv(0,0);
 }
-function mixBtn(on){const b=document.getElementById('mix');b.textContent=on?'Стоп':'Свести A → B'}
-function lv(a,b){document.getElementById('lva').style.width=a+'%';document.getElementById('lvb').style.width=b+'%'}
+function lv(a,b){$('lva').style.width=a+'%';$('lvb').style.width=b+'%'}
 
 function startMix(joinOnly){
   const A=S.a,B=S.b;
   if(!A.dur||!B.dur){msg('Сначала добавьте оба трека и дождитесь, пока они загрузятся.');return}
   stop();
-  const t=Math.max(1,Math.min(T,(A.end-A.start)*.9,(B.end-B.start)*.9));
-  const from=joinOnly?Math.max(A.start,A.end-t-8):A.start;
+  const pA=A.per||0.5;
+  let L=BARS*4*pA;
+  const lim=Math.min(A.end-A.start,B.end-B.start)*0.9;
+  if(L>lim){const bar=4*pA;L=Math.max(Math.min(lim,pA*4),Math.floor(lim/bar)*bar)}
+  const xs=A.end-L;
+  // Совмещаем удары в середине перехода: так разница темпов делится пополам
+  // pBe — период ударов B с учётом ½/×2; через K/2 ударов доли A и B должны совпасть
+  const K=L/pA,pBe=A.per&&B.per?A.per/ratio():pA,delta=K/2*(pBe-pA);
+  const bs=Math.max(0,B.start+delta+NUDGE/1000);
+  const pre=Math.min(3,bs);
+  const from=joinOnly?Math.max(A.start,xs-Math.max(8,4*pA*2)):A.start;
   A.p.unMute();A.p.setVolume(100);A.p.seekTo(from,true);A.p.playVideo();
-  // На телефонах второй плеер нужно «разбудить» по нажатию, иначе браузер не даст ему играть позже
-  B.p.mute();B.p.seekTo(B.start,true);B.p.playVideo();
-  mode={type:'mix',phase:'a',t,x0:0,prime:setTimeout(()=>{if(mode&&mode.phase==='a'){B.p.pauseVideo();B.p.seekTo(B.start,true)}},900)};
-  mixBtn(true);lv(100,0);
+  // Телефоны дают плееру звучать позже, только если его запустили по нажатию
+  B.p.mute();B.p.seekTo(Math.max(0,bs-pre),true);B.p.playVideo();
+  mode={type:'mix',phase:'a',L,xs,bs,pre,lag:0.1,fix:0,
+    prime:setTimeout(()=>{if(mode&&mode.phase==='a')B.p.pauseVideo()},900)};
+  $('mix').textContent='Стоп';lv(100,0);
+  msg(A.per&&B.per?'Играет A. Переход в такт через '+fmt(xs-from)+'.':'Играет A. Темп не задан, поэтому переход будет просто по времени.');
 }
 
-document.getElementById('mix').onclick=()=>{if(mode&&mode.type==='mix')stop();else startMix(false)};
-document.getElementById('join').onclick=()=>startMix(true);
+$('mix').onclick=()=>{if(mode&&mode.type==='mix')stop();else startMix(false)};
+$('join').onclick=()=>startMix(true);
 for(const b of document.querySelectorAll('#chips button'))b.onclick=()=>{
-  T=+b.dataset.t;for(const x of document.querySelectorAll('#chips button'))x.setAttribute('aria-pressed',String(x===b));
+  BARS=+b.dataset.b;for(const x of document.querySelectorAll('#chips button'))x.setAttribute('aria-pressed',String(x===b));
 };
+const nudge=v=>{NUDGE=Math.max(-300,Math.min(300,NUDGE+v));$('nv').textContent=(NUDGE>0?'+':'')+NUDGE+' мс'};
+$('nm').onclick=()=>nudge(-20);$('np').onclick=()=>nudge(20);
 
-const eq=p=>[Math.round(100*Math.cos(p*Math.PI/2)),Math.round(100*Math.sin(p*Math.PI/2))];
+const ease=x=>x<=0?0:x>=1?1:Math.sin(x*Math.PI/2);
 
 setInterval(()=>{
   for(const k in S){
     const st=S[k];if(!st.p||!st.ready)continue;
     try{
       if(!st.dur){const d=st.p.getDuration();if(d>0){st.dur=d;st.start=0;st.end=d;draw(st);
-        if(!mode)msg(S.a.dur&&S.b.dur?'Оба трека готовы. Выберите фрагменты и нажмите «Свести A → B».':'Трек '+st.d.L+' готов. Добавьте второй.')}}
+        if(!mode)msg(S.a.dur&&S.b.dur?'Оба трека готовы. Отстучите темп и выберите фрагменты.':'Трек '+st.d.L+' готов. Добавьте второй.')}}
       const vd=st.p.getVideoData&&st.p.getVideoData();
       if(vd&&vd.title&&vd.title!==st.title){st.title=vd.title;setTitle(st,vd.title,vd.author||'')}
-      const h=st.q('.head');
-      if(st.dur){h.style.display='block';h.style.left=(now(st)/st.dur*100)+'%'}
+      const t=clock(st),h=st.q('.head');
+      if(st.dur){h.style.display='block';h.style.left=(t/st.dur*100)+'%'}
+      const on=st.per&&st.state===1&&(((t-st.t0)/st.per)%1+1)%1<0.15;
+      st.q('.dot').classList.toggle('on',!!on);
     }catch(e){}
   }
   if(!mode)return;
   if(mode.type==='preview'){
-    const st=S[mode.k];if(now(st)>=st.end){stop();msg('Фрагмент '+st.d.L+' закончился.')}
+    const st=S[mode.k];if(clock(st)>=st.end){stop();msg('Фрагмент '+st.d.L+' закончился.')}
     return;
   }
-  const A=S.a,B=S.b,tA=now(A),tB=now(B);
-  if(mode.phase==='a'){
-    const left=A.end-mode.t-tA;
-    msg(left>0?'Играет A. Переход через '+fmt(left)+'.':'Переход…');
-    if(left<=0){
-      clearTimeout(mode.prime);
-      B.p.seekTo(B.start,true);B.p.setVolume(0);B.p.unMute();B.p.playVideo();
-      mode.phase='x';mode.x0=performance.now();
+  const A=S.a,B=S.b,tA=clock(A),now=performance.now(),m=mode;
+  const want=m.bs+(tA-m.xs);
+  if(m.phase==='a'){
+    if(tA>=m.xs-m.pre){
+      clearTimeout(m.prime);
+      B.p.mute();B.p.seekTo(Math.max(0,want+m.lag),true);B.p.playVideo();
+      m.phase='pre';m.fix=now;msg('Подстраиваю B под удары A…');
     }
-  }else if(mode.phase==='x'){
-    // Ход перехода считаем по времени трека B: если он подгружается, переход ждёт его
-    const pb=(tB-B.start)/mode.t,pr=(performance.now()-mode.x0)/(mode.t*2000);
-    const p=Math.min(1,Math.max(0,pb,pr)),[va,vb]=eq(p);
+  }else if(m.phase==='pre'){
+    // Пока B без звука, подтягиваем его к расчётной позиции
+    if(B.state===1&&now-m.fix>350){
+      const d=clock(B)-want;
+      if(Math.abs(d)>0.025){m.lag=Math.max(0,Math.min(0.8,m.lag-d));B.p.seekTo(want+m.lag,true);m.fix=now}
+    }
+    if(tA>=m.xs){B.p.setVolume(0);B.p.unMute();m.phase='x'}
+  }else if(m.phase==='x'){
+    const p=Math.min(1,Math.max(0,(tA-m.xs)/m.L));
+    // B входит в первой половине, A уходит во второй: в середине звучат оба
+    const va=Math.round(100*(1-ease((p-0.35)/0.65))),vb=Math.round(100*ease(p/0.65));
     A.p.setVolume(va);B.p.setVolume(vb);lv(va,vb);msg('Переход A → B…');
-    if(p>=1){A.p.pauseVideo();A.p.setVolume(100);mode.phase='b'}
-  }else if(mode.phase==='b'){
-    msg('Играет B. До конца фрагмента '+fmt(B.end-tB)+'.');
-    if(tB>=B.end){stop();msg('Сводка закончилась. Можно двигать фрагменты и сводить снова.')}
+    if(p>=1||A.state===0){A.p.pauseVideo();A.p.setVolume(100);m.phase='b';lv(0,100)}
+  }else if(m.phase==='b'){
+    const tB=clock(B);msg('Играет B. До конца фрагмента '+fmt(B.end-tB)+'.');
+    if(tB>=B.end||B.state===0){stop();msg('Сводка закончилась. Можно поправить фрагменты и свести снова.')}
   }
-},100);
+},40);
 }
 </script>
 </body>
